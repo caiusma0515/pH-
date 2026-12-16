@@ -1,0 +1,1722 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#102c2c">
+  <title>AI pH 试纸读数器 · 离线校准版</title>
+  <style>
+    :root{
+      --ink:#133333;--muted:#526e6a;--line:#cddbd6;--paper:#f5f8f6;--card:#ffffff;
+      --green:#176d5a;--green-dark:#102c2c;--green-soft:#e2f1eb;--gold:#e4a632;
+      --warn-bg:#fff3db;--warn-ink:#7a5108;--bad-bg:#fae5e1;--bad-ink:#873123;
+      --shadow:0 16px 46px rgba(16,44,44,.08)
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{
+      margin:0;
+      background:linear-gradient(160deg,#e9f3ee 0%,#f7f8f4 45%,#edf2ef 100%);
+      color:var(--ink);
+      font-family:Inter,"Noto Sans SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+      font-size:16px;
+      line-height:1.55
+    }
+    button,input,select{font:inherit}
+    button{cursor:pointer;transition:transform .08s ease,opacity .15s ease,background-color .15s ease}
+    button:active:not(:disabled){transform:translateY(1px)}
+    button:disabled{cursor:not-allowed;opacity:.45}
+
+    .shell{width:min(1140px,calc(100% - 24px));margin:auto;padding:22px 0 64px}
+    .hero{display:grid;grid-template-columns:1.45fr .75fr;gap:18px;align-items:stretch;margin-bottom:18px}
+    .hero-main,.hero-side,.card{
+      background:rgba(255,255,255,.92);
+      border:1px solid rgba(190,211,204,.85);
+      border-radius:22px;
+      box-shadow:var(--shadow)
+    }
+    .hero-main{padding:28px 32px}
+    .eyebrow{font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--green);font-weight:800}
+    .hero h1{font-size:clamp(1.85rem,4vw,2.9rem);line-height:1.12;margin:.28em 0 .35em}
+    .hero p{color:var(--muted);max-width:680px;margin:0}
+    .hero-side{
+      padding:24px;display:flex;flex-direction:column;justify-content:space-between;
+      background:var(--green-dark);color:#fff
+    }
+    .hero-stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .hero-stat strong{font-size:2.1rem;line-height:1;display:block}
+    .hero-stat span{font-size:.82rem;color:#b8d4cd}
+    .offline-badge{
+      display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(198,220,215,.3);
+      border-radius:999px;padding:6px 11px;color:#d0e5e0;font-size:.78rem;margin-top:12px
+    }
+    .offline-badge:before{content:'';width:8px;height:8px;border-radius:50%;background:#58d1a1}
+    .privacy{font-size:.82rem;color:#a9c8c0;margin-top:8px}
+
+    /* 3-Step Navigation */
+    .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 20px}
+    .step{
+      border:1px solid var(--line);background:rgba(255,255,255,.8);padding:13px 16px;
+      border-radius:16px;color:var(--muted);text-align:left;display:flex;align-items:center;justify-content:space-between;gap:10px
+    }
+    .step.active{background:var(--green);color:#fff;border-color:var(--green)}
+    .step.done:not(.active){border-color:#74b29f;background:#eff8f4;color:#115344}
+    .step b{display:block;font-size:.76rem;letter-spacing:.06em;opacity:.85}
+    .step .step-title{font-weight:750;font-size:.98rem}
+    .step-badge{font-size:.74rem;padding:3px 8px;border-radius:999px;background:rgba(0,0,0,.07);white-space:nowrap}
+    .step.active .step-badge{background:rgba(255,255,255,.2)}
+
+    .card{padding:24px;margin-bottom:18px}
+    .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+    .card h2{font-size:1.35rem;margin:0 0 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .tag{font-size:.74rem;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--green-soft);color:var(--green)}
+    .tag.opt{background:#eef1f4;color:#4a5c6a}
+    .sub{margin:0;color:var(--muted);font-size:.94rem}
+
+    .grid{display:grid;grid-template-columns:1.28fr .78fr;gap:20px;align-items:start}
+    .panel{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--paper)}
+    .upload{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+    .file{position:relative;overflow:hidden;display:inline-flex}
+    .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+    .btn{border:0;border-radius:11px;padding:10px 14px;background:var(--green);color:#fff;font-weight:700;font-size:.92rem}
+    .btn.secondary{background:#fff;color:var(--ink);border:1px solid var(--line)}
+    .btn.ghost{background:transparent;color:var(--green);border:1px solid #84b4a7}
+    .btn.danger{background:#fff;color:var(--bad-ink);border:1px solid #ddb6ae}
+    .btn.small{padding:7px 11px;font-size:.84rem}
+
+    .stage{
+      position:relative;min-height:290px;background:#dce5e0;border-radius:14px;
+      overflow:hidden;display:grid;place-items:center;border:1px solid rgba(0,0,0,.06)
+    }
+    .stage canvas{display:block;max-width:100%;max-height:58vh;touch-action:none;cursor:crosshair}
+    .empty{text-align:center;color:#5e7470;padding:40px 20px}
+    .empty .drop{font-size:2.3rem;display:block;margin-bottom:6px}
+    .hint{font-size:.84rem;color:var(--muted);margin:10px 0 0}
+
+    .controls{display:grid;gap:11px}
+    .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .form-grid .wide{grid-column:1/-1}
+    .field label{font-weight:700;font-size:.84rem;display:block;margin-bottom:4px}
+    .field input,.field select{
+      width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+      background:#fff;color:var(--ink);font-size:.9rem
+    }
+    .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .seg button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px;font-size:.9rem}
+    .seg button.active{background:var(--green-soft);border-color:#68a391;color:#0c5d4c;font-weight:750}
+
+    .corner-key{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+    .corner-pill{font-size:.76rem;text-align:center;padding:6px 4px;background:#eaf2ee;border-radius:8px;color:#45605b}
+    .corner-pill.done{background:#176d5a;color:#fff;font-weight:700}
+
+    .status{border-radius:12px;padding:11px 14px;background:#eaf4ef;color:#1f584b;font-size:.9rem}
+    .status.warn{background:var(--warn-bg);color:var(--warn-ink)}
+    .status.bad{background:var(--bad-bg);color:var(--bad-ink)}
+
+    .palette-strip{
+      display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;padding:12px;
+      background:#fff;border:1px solid var(--line);border-radius:14px
+    }
+    .palette-chip{
+      display:flex;flex-direction:column;align-items:center;gap:4px;
+      padding:5px 7px;border-radius:10px;background:#f7faf8;border:1px solid #e1ebe7;min-width:46px
+    }
+    .palette-dots{display:flex;gap:3px}
+    .palette-dot{width:18px;height:18px;border-radius:5px;border:1px solid rgba(0,0,0,.15)}
+    .palette-chip span{font-size:.74rem;font-weight:700;color:var(--ink)}
+
+    .swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,72px));gap:8px}
+    .swatch{
+      aspect-ratio:1;border:1px dashed #9eb5ae;border-radius:12px;
+      background:repeating-linear-gradient(45deg,#fff,#fff 6px,#eef3f1 6px,#eef3f1 12px);
+      position:relative
+    }
+    .swatch span{
+      position:absolute;inset:auto 5px 5px;background:rgba(255,255,255,.88);
+      border-radius:6px;text-align:center;font-size:.72rem;font-weight:700
+    }
+    .swatch.used{border-style:solid;border-color:#68a391}
+
+    /* Collapsible Optional Step 2 */
+    details.opt-card{padding:0;overflow:hidden}
+    details.opt-card summary{
+      list-style:none;padding:20px 24px;cursor:pointer;display:flex;
+      justify-content:space-between;align-items:center;gap:12px
+    }
+    details.opt-card summary::-webkit-details-marker{display:none}
+    .opt-body{padding:0 24px 24px;border-top:1px solid #e5eeea}
+    .chevron{font-size:.86rem;color:var(--green);font-weight:700}
+
+    .records{display:grid;gap:8px;max-height:270px;overflow:auto}
+    .record{
+      display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;
+      border:1px solid var(--line);padding:9px 12px;border-radius:11px;background:#fff
+    }
+    .record small{display:block;color:var(--muted);font-size:.78rem}
+    .mini{display:flex;gap:4px}
+    .dot{width:20px;height:20px;border-radius:6px;border:1px solid rgba(0,0,0,.14)}
+
+    /* Result Panel */
+    .result{background:var(--green-dark);color:#fff;border-radius:18px;padding:22px}
+    .result-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+    .result .label{color:#a9c8c0;font-size:.82rem;letter-spacing:.08em}
+    .ph{font-size:clamp(3.2rem,8vw,5.4rem);font-weight:820;line-height:1;margin:8px 0}
+    .pm{font-size:1.05rem;color:#cbe0da}
+    .compare-pill{
+      background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);
+      border-radius:12px;padding:10px 13px;font-size:.84rem;color:#d6ebe5;min-width:170px
+    }
+    .compare-pill b{display:block;color:#fff;font-size:1.02rem;margin-top:2px}
+    .meter{
+      height:12px;border-radius:20px;
+      background:linear-gradient(90deg,#d83530,#ee932c,#f2d544,#67ad52,#26a3a0,#4267a8,#783b90);
+      position:relative;margin:20px 0 8px
+    }
+    .needle{position:absolute;top:-6px;width:4px;height:24px;background:#fff;box-shadow:0 0 0 2px #102c2c;border-radius:2px;left:50%}
+    .explain{color:#d3e4e0;font-size:.9rem;margin-bottom:14px}
+    .top-matches{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+    .match-box{background:rgba(255,255,255,.08);border-radius:11px;padding:9px 10px;display:flex;align-items:center;gap:8px}
+    .match-swatch{width:26px;height:26px;border-radius:7px;border:1px solid rgba(255,255,255,.35);flex-shrink:0}
+    .match-info b{display:block;font-size:.92rem}
+    .match-info small{color:#a9c8c0;font-size:.74rem}
+    .metric-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .metric{background:rgba(255,255,255,.08);padding:10px;border-radius:11px}
+    .metric b{display:block;font-size:1rem}
+    .metric span{font-size:.72rem;color:#a9c8c0}
+
+    /* Experiment Log Table */
+    .log-wrap{margin-top:18px;border-top:1px solid #e3ece8;padding-top:16px}
+    .log-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+    table{width:100%;border-collapse:collapse;font-size:.88rem;background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+    th,td{padding:9px 11px;text-align:left;border-bottom:1px solid #e7efec}
+    th{background:#edf4f1;font-weight:750;color:#1b453c}
+    tr:last-child td{border-bottom:0}
+
+    .actions{display:flex;gap:8px;flex-wrap:wrap}
+    .footer{color:var(--muted);font-size:.84rem;text-align:center;padding:14px}
+
+    /* Modal */
+    .modal{position:fixed;inset:0;background:rgba(8,30,28,.7);display:none;place-items:center;padding:18px;z-index:30}
+    .modal.open{display:grid}
+    .modal-box{background:#fff;border-radius:18px;padding:22px;width:min(640px,100%);max-height:86vh;overflow:auto}
+    .modal-box h3{margin-top:0}
+    .modal textarea{width:100%;height:210px;font:13px/1.5 ui-monospace,monospace;border:1px solid var(--line);border-radius:11px;padding:11px}
+
+    @media(max-width:860px){
+      .hero,.grid,.steps{grid-template-columns:1fr}
+      .form-grid,.top-matches,.metric-row{grid-template-columns:1fr}
+      .form-grid .wide{grid-column:auto}
+      .hero-main{padding:22px}
+      .card{padding:18px}
+    }
+    .profile-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;margin-bottom:14px;border:1px solid #d5e3df;border-radius:12px;background:#f4faf8}
+    .profile-bar label{font-size:.82rem;font-weight:700;color:var(--accent-dark);white-space:nowrap}
+    .profile-bar select,.profile-bar input{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;font-size:.84rem;background:#fff;color:var(--ink)}
+    .profile-bar select{min-width:190px;max-width:260px}
+    .profile-bar input{min-width:150px;flex:1}
+  </style>
+<link rel="manifest" href="./manifest.webmanifest">
+  <meta name="theme-color" content="#176d5a">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+</head>
+<body>
+<main class="shell">
+  <header class="hero">
+    <div class="hero-main">
+      <div class="eyebrow">Colorimetry · CIEDE2000 Calibration</div>
+      <h1>AI pH 试纸读数器</h1>
+      <p>适配各种常见比色卡版式（双排奇偶本、单排竖列/横列、多色块精密试纸）。先框选比色卡建立基准，再（可选）用标准缓冲液修正，最后拍摄未知试纸即可读取校准后 pH。</p>
+    </div>
+    <aside class="hero-side">
+      <div class="hero-stats">
+        <div class="hero-stat"><strong id="heroCardCount">0</strong><span>比色卡档位</span></div>
+        <div class="hero-stat"><strong id="heroBufferCount">0</strong><span>缓冲液修正</span></div>
+      </div>
+      <div>
+        <div class="offline-badge">离线单文件版 · 多版式比色卡</div>
+        <div class="privacy">所有图像采样、色彩空间转换与回归计算均在本地浏览器完成，不上传任何照片。</div>
+      </div>
+    </aside>
+  </header>
+
+  <nav class="steps" aria-label="三步流程">
+    <button class="step active" id="navStep1" data-jump="step1">
+      <div><b>STEP 01 · 必做</b><span class="step-title">导入标准比色卡</span></div>
+      <span class="step-badge" id="badgeStep1">待导入</span>
+    </button>
+    <button class="step" id="navStep2" data-jump="step2">
+      <div><b>STEP 02 · 可选</b><span class="step-title">缓冲液实测修正</span></div>
+      <span class="step-badge" id="badgeStep2">可跳过</span>
+    </button>
+    <button class="step" id="navStep3" data-jump="step3">
+      <div><b>STEP 03 · 测样</b><span class="step-title">拍摄试纸测 pH</span></div>
+      <span class="step-badge" id="badgeStep3">待测量</span>
+    </button>
+  </nav>
+
+  <!-- STEP 1: Standard Color Card -->
+  <section class="card" id="step1">
+    <div class="card-head">
+      <div>
+        <h2>第一步：导入标准比色卡 <span class="tag">必做基准</span> <span class="tag opt" id="cardLockBadge" hidden>🔒 已锁定防误触</span></h2>
+        <p class="sub">先在右侧选择你的比色卡样式（支持 2×7 广泛试纸本、单排、多色块或任意自定义行列），再在图上点白色空白处与色块区四个外角。</p>
+      </div>
+      <div class="actions">
+        <button class="btn small" id="exportStandaloneBtn" title="把当前保存的所有试纸方案打包成一个新的独立网页文件，换电脑或离线打开依然保留数据">💾 打包为独立软件 (.html)</button>
+        <button class="btn secondary small" id="dataButton">导入 / 导出 JSON</button>
+      </div>
+    </div>
+
+    <div class="profile-bar">
+      <label for="profileSelect">🧪 试纸方案库：</label>
+      <select id="profileSelect"></select>
+      <input id="profileNameInput" placeholder="输入方案名称（如：精密试纸 5.5-9.0）">
+      <button class="btn secondary small" id="saveNewProfileBtn" type="button">另存为新方案</button>
+      <button class="btn secondary small" id="renameProfileBtn" type="button">重命名</button>
+      <button class="btn danger small" id="deleteProfileBtn" type="button">删除方案</button>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="upload">
+          <label class="file btn">拍摄或选择比色卡<input id="cardFile" type="file" accept="image/*" capture="environment"></label>
+          <button class="btn secondary" id="cardDemo">载入演示比色卡</button>
+          <button class="btn" id="cardAutoDetect" style="background:#d99018;color:#fff">✨ 智能自动框选</button>
+          <button class="btn secondary" id="cardUndo">撤销上一点</button>
+          <button class="btn secondary" id="cardReset">重选</button>
+        </div>
+        <div class="stage">
+          <canvas id="cardCanvas" hidden></canvas>
+          <div class="empty" id="cardEmpty">
+            <span class="drop">▦</span>
+            请先载入标准比色卡照片<br><small>支持手机拍照或相册 JPG / PNG</small>
+          </div>
+        </div>
+        <div class="corner-key" id="cornerKey">
+          <span class="corner-pill">1 左上角</span>
+          <span class="corner-pill">2 右上角</span>
+          <span class="corner-pill">3 右下角</span>
+          <span class="corner-pill">4 左下角</span>
+        </div>
+        <p class="hint">标完 4 个角后，画面上会直接标出每个采样点对应的 pH 数字；若白点落在数字区或边缘，可拖动黄色角点或调节“行间文字留白”。</p>
+      </div>
+
+      <div class="controls">
+        <div class="form-grid">
+          <div class="field wide">
+            <label>比色卡常见样式预设</label>
+            <select id="cardPreset">
+              <option value="booklet-2x7-col">广泛 1–14 双排奇偶本（2行×7列：上1,3,5… / 下2,4,6…）</option>
+              <option value="booklet-2x7-row">广泛 1–14 双排顺序本（2行×7列：上1~7 / 下8~14）</option>
+              <option value="strip-14x1">单排竖列卡（14行×1列：1~14 从上到下）</option>
+              <option value="strip-1x14">单排横列卡（1行×14列：1~14 从左到右）</option>
+              <option value="multi-4pad">多色块精密试纸（14档×4色块：竖排）</option>
+              <option value="custom">自定义行列与排列方式</option>
+            </select>
+          </div>
+          <div class="field"><label>网格行数</label><input id="cardRows" type="number" min="1" max="30" value="2"></div>
+          <div class="field"><label>网格列数</label><input id="cardCols" type="number" min="1" max="30" value="7"></div>
+          <div class="field"><label>每档色块数</label><select id="cardPads"><option value="1">1 个色块</option><option value="2">2 个色块</option><option value="3">3 个色块</option><option value="4">4 个色块</option></select></div>
+          <div class="field"><label>pH 编号顺序</label>
+            <select id="cardOrder">
+              <option value="col">按列填充（先上后下）</option>
+              <option value="row">按行填充（先左后右）</option>
+              <option value="snake">蛇形换行</option>
+            </select>
+          </div>
+          <div class="field"><label>起始 pH</label><input id="cardStart" type="number" min="0" max="14" step="0.1" value="1"></div>
+          <div class="field"><label>pH 间隔</label><input id="cardStep" type="number" min="0.1" max="7" step="0.1" value="1"></div>
+          <div class="field"><label>行间文字留白 (<span id="rowGapVal">36</span>%)</label><input id="cardRowGap" type="range" min="0" max="55" value="36"></div>
+          <div class="field"><label>采样半径 (<span id="radVal">18</span>%)</label><input id="cardRadiusScale" type="range" min="8" max="32" value="18"></div>
+          <div class="field wide"><label>不等间隔标签（可选，逗号分隔）</label><input id="cardLabels" placeholder="留空按起始与间隔生成，或填 1, 2, 3, 4.5, 6..."></div>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:7px;font-size:.85rem;font-weight:700;cursor:pointer"><input id="cardSmartSnap" type="checkbox" checked> 自动吸附色块纯色中心（避开文字与边缘）</label>
+        <div class="field">
+          <label>画布点击模式</label>
+          <div class="seg">
+            <button class="active" id="cardWhiteMode">点选白色参考 (W)</button>
+            <button id="cardCornerMode">标定四角 (1~4)</button>
+          </div>
+        </div>
+        <button class="btn secondary" id="cardSkipWhite">跳过白色参考，直接标四角</button>
+        <div class="status" id="cardStatus">请先载入比色卡照片，或点击“载入演示比色卡”体验双排 2×7 识别。</div>
+        <div class="actions">
+          <button class="btn" id="cardImport" style="flex:1">保存并锁定基准比色卡</button>
+          <button class="btn secondary" id="cardEditBtn" hidden>✏️ 编辑比色卡</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="palette-strip" id="paletteStrip" hidden></div>
+  </section>
+
+  <!-- STEP 2: Optional Buffer Calibration -->
+  <section class="card" style="padding:0">
+    <details class="opt-card" id="step2">
+      <summary>
+        <div>
+          <h2>第二步：标准缓冲液实测修正 <span class="tag opt">可选 · 进阶提精</span></h2>
+          <p class="sub">已有比色卡基准即可直接测样。若实验室灯光特殊或需更高精度，可用已知 pH 缓冲液（如 4.00 / 6.86 / 9.18）实拍追加校准点。</p>
+        </div>
+        <span class="chevron" id="optToggleLabel">展开设置 ▾</span>
+      </summary>
+      <div class="opt-body">
+        <div class="grid" style="margin-top:16px">
+          <div class="panel controls">
+            <div class="upload">
+              <label class="file btn">拍摄已知缓冲液试纸<input id="bufFile" type="file" accept="image/*" capture="environment"></label>
+              <button class="btn secondary" id="bufUndo">撤销</button>
+              <button class="btn secondary" id="bufReset">重选</button>
+            </div>
+            <div class="stage" style="min-height:220px">
+              <canvas id="bufCanvas" hidden></canvas>
+              <div class="empty" id="bufEmpty"><span class="drop">🧪</span>载入已知缓冲液显色后的试纸照片<br><small>先点白色参考（可跳过），再按从左到右点选色块</small></div>
+            </div>
+            <div class="actions" style="align-items:center;justify-content:space-between">
+              <div class="mode" style="flex:1;min-width:210px">
+                <button class="active" id="bufWhiteMode" type="button">1. 点选白色参考 (W)</button>
+                <button id="bufPadMode" type="button">2. 标定试纸色块</button>
+              </div>
+              <button class="btn secondary small" id="bufSkipWhite">跳过白色参考</button>
+            </div>
+            <div class="actions" style="align-items:flex-end">
+              <div class="field" style="flex:1;min-width:140px"><label>缓冲液真实 pH</label><input id="knownPh" type="number" min="0" max="14" step="0.01" placeholder="例如 6.86"></div>
+              <button class="btn" id="addBufferBtn">保存为实测修正</button>
+            </div>
+            <div class="status" id="bufStatus">等待载入已知缓冲液试纸照片。</div>
+          </div>
+
+          <div class="controls">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong style="font-size:.94rem">当前所有校准记录</strong>
+              <button class="btn danger small" id="clearDataBtn">清空全部校准</button>
+            </div>
+            <div class="records" id="records"></div>
+            <div class="status" id="modelStatus">尚未建立校准，请先完成第一步。</div>
+          </div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- STEP 3: Unknown Sample Measurement -->
+  <section class="card" id="step3">
+    <div class="card-head">
+      <div>
+        <h2>第三步：拍摄待测试纸，读取 pH <span class="tag">核心测样</span></h2>
+        <p class="sub">将未知样品试纸与白色背景/参考纸同框拍摄。先点白色参考（推荐），再按从左到右点选试纸色块，即可对比校准前后结果。</p>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="upload">
+          <label class="file btn">拍摄或选择待测照片<input id="file" type="file" accept="image/*" capture="environment"></label>
+          <button class="btn secondary" id="reuseCardImg">沿用第 1 步照片</button>
+          <button class="btn secondary" id="demo">载入演示待测图（偏暖光）</button>
+          <button class="btn" id="sampleAutoDetect" style="background:#d99018;color:#fff">✨ 智能识别试纸</button>
+          <button class="btn secondary" id="undoSample">撤销</button>
+          <button class="btn secondary" id="resetPoints">重选</button>
+        </div>
+        <div class="stage">
+          <canvas id="canvas" hidden></canvas>
+          <div class="empty" id="empty">
+            <span class="drop">▧</span>
+            待测试纸照片将在这里显示<br><small>演示图模拟了实验室偏暖灯光，可直观对比校准前后误差</small>
+          </div>
+        </div>
+        <p class="hint">点击位置会在图上标出编号圈（W=白平衡，1~4=试纸色块），并取周围区域均值以消除像素噪点。</p>
+
+        <div class="controls" style="margin-top:14px">
+          <div class="form-grid">
+            <div class="field"><label>当前点选目标</label>
+              <div class="seg"><button class="active" id="whiteMode">白色参考 (W)</button><button id="padMode">试纸色块 (1 块)</button></div>
+            </div>
+            <div class="field"><label>已读取色块（当前需 <span id="needPadText">1</span> 个）</label><div class="swatches" id="swatches"></div></div>
+          </div>
+          <div class="actions">
+            <button class="btn ghost small" id="noWhite">没有白色参考，用原始颜色</button>
+            <span style="flex:1"></span>
+            <button class="btn" id="predictButton">立即识别 pH</button>
+          </div>
+          <div class="status" id="sampleStatus">请先完成第一步导入比色卡，再载入待测试纸照片。</div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="result">
+          <div class="result-top">
+            <div>
+              <div class="label">白平衡校准后预测 PH</div>
+              <div class="ph" id="phResult">—</div>
+              <div class="pm" id="uncertainty">等待测量</div>
+            </div>
+            <div class="compare-pill">
+              未做白平衡原始预测
+              <b id="rawPhCompare">—</b>
+            </div>
+          </div>
+
+          <div class="meter"><span class="needle" id="needle" hidden></span></div>
+          <div class="explain" id="explain">完成第一步导入比色卡并读取试纸颜色后，点击“立即识别 pH”。</div>
+
+          <div class="label" style="margin-bottom:6px">最接近的标准色块（CIEDE2000 色差）</div>
+          <div class="top-matches" id="topMatches">
+            <div class="match-box"><div class="match-swatch"></div><div class="match-info"><b>—</b><small>等待匹配</small></div></div>
+            <div class="match-box"><div class="match-swatch"></div><div class="match-info"><b>—</b><small>等待匹配</small></div></div>
+            <div class="match-box"><div class="match-swatch"></div><div class="match-info"><b>—</b><small>等待匹配</small></div></div>
+          </div>
+
+          <div class="metric-row">
+            <div class="metric"><b id="mae">—</b><span>留一法平均误差</span></div>
+            <div class="metric"><b id="nearest">—</b><span>最小 ΔE2000</span></div>
+            <div class="metric"><b id="range">—</b><span>校准覆盖范围</span></div>
+          </div>
+        </div>
+
+        <div class="panel" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input id="sampleNote" placeholder="样品备注（如：通风橱白灯 / 窗边自然光）" style="flex:1;min-width:160px;border:1px solid var(--line);border-radius:10px;padding:8px 11px">
+          <button class="btn secondary" id="saveLogBtn" disabled>记入实验记录</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="log-wrap" id="logWrap" hidden>
+      <div class="log-head">
+        <strong style="font-size:.98rem">实验测量记录（可用于 PPT 误差对比图）</strong>
+        <div class="actions">
+          <button class="btn secondary small" id="exportCsvBtn">导出 CSV 表格</button>
+          <button class="btn danger small" id="clearLogBtn">清空记录</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>序号</th><th>样品/光照备注</th><th>未校准 pH</th><th>校准后 pH</th><th>最小 ΔE2000</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">离线单文件版 · 支持多版式比色卡与 CIEDE2000 色差回归 · 数据仅存本地浏览器</footer>
+</main>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <h3>导入或导出校准数据 (JSON)</h3>
+    <p class="sub" style="margin-bottom:10px">复制下方 JSON 可在其他设备或汇报电脑上直接恢复当前比色卡与缓冲液校准。</p>
+    <textarea id="dataText"></textarea>
+    <div class="actions" style="margin-top:12px">
+      <button class="btn" id="importData">导入文本</button>
+      <button class="btn secondary" id="copyData">复制当前 JSON</button>
+      <button class="btn secondary" id="closeModal">关闭</button>
+    </div>
+    <div class="status" id="dataStatus" style="margin-top:10px">等待操作。</div>
+  </div>
+</div>
+
+<script id="embedded-profiles" type="application/json">null</script>
+<script>
+const PRISTINE_HTML='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const STORAGE_KEY='ph-paper-calibration-v2';
+const PROFILES_KEY='ph-paper-profiles-v3';
+const LOG_KEY='ph-paper-logs-v2';
+const demoColors=['#dc4c42','#ee7a37','#edae3c','#e5d95c','#9fc659','#55b86a','#37aa91','#32a5b1','#4388b8','#546ab0','#6b58a8','#794a8f','#843c74','#8f3158'];
+
+function defaultLayout(){
+  return {preset:'booklet-2x7-col',rows:2,cols:7,pads:1,order:'col',start:1,step:1,rowGap:36,radiusScale:18,labels:'',smartSnap:true};
+}
+function readEmbeddedProfiles(){
+  try{
+    const el=document.getElementById('embedded-profiles');
+    if(!el)return null;
+    const d=JSON.parse(el.textContent||'null');
+    if(d&&Array.isArray(d.profiles)&&d.profiles.length)return d;
+  }catch{}
+  return null;
+}
+function loadProfilesState(){
+  try{
+    const raw=JSON.parse(localStorage.getItem(PROFILES_KEY)||'null');
+    if(raw&&Array.isArray(raw.profiles)&&raw.profiles.length)return raw;
+  }catch{}
+  const emb=readEmbeddedProfiles();
+  if(emb)return emb;
+  let legacy=[];
+  try{const v=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(Array.isArray(v))legacy=v;}catch{}
+  return {activeId:'prof-default',profiles:[{id:'prof-default',name:'广泛试纸 1-14（默认）',layout:defaultLayout(),records:legacy}]};
+}
+let profileState=loadProfilesState();
+let activeProfileId=profileState.activeId||profileState.profiles[0].id;
+function getActiveProfile(){
+  return profileState.profiles.find(p=>p.id===activeProfileId)||profileState.profiles[0];
+}
+let records=Array.isArray(getActiveProfile().records)?getActiveProfile().records:[];
+let logs=loadJson(LOG_KEY,[]);
+let lastPrediction=null;
+let deleteProfConfirm=false;
+
+// Step 1 Card state (+ clean offscreen canvas for un-annotated pixel sampling)
+const cardCanvas=$('#cardCanvas'), cardCtx=cardCanvas.getContext('2d',{willReadFrequently:true});
+const cleanCardCvs=document.createElement('canvas'), cleanCardCtx=cleanCardCvs.getContext('2d',{willReadFrequently:true});
+let cardImage=null, cardWhite=null, cardWhitePoint=null, cardCorners=[], cardMode='white', draggingCorner=-1, cardLocked=false;
+
+// Step 2 Buffer state
+const bufCanvas=$('#bufCanvas'), bufCtx=bufCanvas.getContext('2d',{willReadFrequently:true});
+const cleanBufCvs=document.createElement('canvas'), cleanBufCtx=cleanBufCvs.getContext('2d',{willReadFrequently:true});
+let bufImage=null, bufWhite=null, bufWhitePoint=null, bufPads=[], bufPadPoints=[], bufMode='white';
+
+// Step 3 Sample state
+const canvas=$('#canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
+const cleanSampleCvs=document.createElement('canvas'), cleanSampleCtx=cleanSampleCvs.getContext('2d',{willReadFrequently:true});
+
+function syncCleanCanvas(img,dispCvs,cleanCvs,cleanCtx){
+  cleanCvs.width=dispCvs.width;cleanCvs.height=dispCvs.height;
+  cleanCtx.clearRect(0,0,cleanCvs.width,cleanCvs.height);
+  cleanCtx.drawImage(img,0,0,cleanCvs.width,cleanCvs.height);
+}
+let sampleImage=null, white=null, whitePoint=null, pads=[], padPoints=[], mode='white', clearConfirmPending=false;
+
+function loadJson(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return Array.isArray(v)?v:fallback}catch{return fallback}}
+function saveJson(key,val){try{localStorage.setItem(key,JSON.stringify(val))}catch{}}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function colorCss(a){return `rgb(${a.map(v=>Math.round(clamp(v,0,255))).join(',')})`}
+
+// Colorimetry: sRGB -> CIE Lab & CIEDE2000
+function rgbToLab(rgb){
+  let [r,g,b]=rgb.map(v=>clamp(v,0,255)/255).map(v=>v>.04045?((v+.055)/1.055)**2.4:v/12.92);
+  let x=(r*.4124+g*.3576+b*.1805)/.95047;
+  let y=(r*.2126+g*.7152+b*.0722);
+  let z=(r*.0193+g*.1192+b*.9505)/1.08883;
+  [x,y,z]=[x,y,z].map(v=>v>.008856?Math.cbrt(v):7.787*v+16/116);
+  return [116*y-16, 500*(x-y), 200*(y-z)];
+}
+
+function ciede2000(lab1,lab2){
+  const [L1,a1,b1]=lab1, [L2,a2,b2]=lab2;
+  const rad=Math.PI/180, deg=180/Math.PI;
+  const C1=Math.hypot(a1,b1), C2=Math.hypot(a2,b2), Cbar=(C1+C2)/2;
+  const Cbar7=Cbar**7, G=0.5*(1-Math.sqrt(Cbar7/(Cbar7+25**7)));
+  const a1p=(1+G)*a1, a2p=(1+G)*a2;
+  const C1p=Math.hypot(a1p,b1), C2p=Math.hypot(a2p,b2);
+  const h1p=C1p===0?0:(Math.atan2(b1,a1p)*deg+360)%360;
+  const h2p=C2p===0?0:(Math.atan2(b2,a2p)*deg+360)%360;
+  const dLp=L2-L1, dCp=C2p-C1p;
+  let dhp=0;
+  if(C1p*C2p!==0){
+    const dh=h2p-h1p;
+    dhp=Math.abs(dh)<=180?dh:(dh>180?dh-360:dh+360);
+  }
+  const dHp=2*Math.sqrt(C1p*C2p)*Math.sin((dhp/2)*rad);
+  const Lbarp=(L1+L2)/2, Cbarp=(C1p+C2p)/2;
+  let hbarp=h1p+h2p;
+  if(C1p*C2p!==0){
+    hbarp=Math.abs(h1p-h2p)<=180?(h1p+h2p)/2:(h1p+h2p<360?(h1p+h2p+360)/2:(h1p+h2p-360)/2);
+  }
+  const T=1-0.17*Math.cos((hbarp-30)*rad)+0.24*Math.cos((2*hbarp)*rad)+0.32*Math.cos((3*hbarp+6)*rad)-0.20*Math.cos((4*hbarp-63)*rad);
+  const dTheta=30*Math.exp(-(((hbarp-275)/25)**2));
+  const Cbarp7=Cbarp**7, RC=2*Math.sqrt(Cbarp7/(Cbarp7+25**7));
+  const L50=(Lbarp-50)**2;
+  const SL=1+(0.015*L50)/Math.sqrt(20+L50);
+  const SC=1+0.045*Cbarp;
+  const SH=1+0.015*Cbarp*T;
+  const RT=-Math.sin(2*dTheta*rad)*RC;
+  return Math.sqrt((dLp/SL)**2 + (dCp/SC)**2 + (dHp/SH)**2 + RT*(dCp/SC)*(dHp/SH));
+}
+
+function featureDistance(f1,f2){
+  const n=Math.min(f1.length,f2.length)/3;
+  if(!n)return 999;
+  let sumSq=0;
+  for(let i=0;i<n;i++){
+    const de=ciede2000(f1.slice(i*3,i*3+3),f2.slice(i*3,i*3+3));
+    sumSq+=de*de;
+  }
+  return Math.sqrt(sumSq/n);
+}
+
+function normalizeWith(rgb,reference){
+  if(!reference)return rgb;
+  return rgb.map((v,i)=>clamp(v*245/Math.max(reference[i],25),0,255));
+}
+
+function sampleCanvasAvg(context,cvs,x,y,radius){
+  const r=Math.max(3,Math.round(radius));
+  const sx=clamp(Math.round(x-r),0,cvs.width-1), sy=clamp(Math.round(y-r),0,cvs.height-1);
+  const w=Math.min(r*2+1,cvs.width-sx), h=Math.min(r*2+1,cvs.height-sy);
+  const d=context.getImageData(sx,sy,w,h).data, out=[0,0,0];
+  let n=0;
+  for(let i=0;i<d.length;i+=4){if(d[i+3]<200)continue;out[0]+=d[i];out[1]+=d[i+1];out[2]+=d[i+2];n++}
+  return out.map(v=>v/Math.max(1,n));
+}
+
+function drawMarker(context,cvs,pt,label,fillColor){
+  const scale=Math.max(1,cvs.width/700);
+  const radius=11*scale;
+  context.save();
+  context.beginPath();
+  context.arc(pt.x,pt.y,radius,0,Math.PI*2);
+  context.fillStyle=fillColor;
+  context.fill();
+  context.lineWidth=2.5*scale;
+  context.strokeStyle='#ffffff';
+  context.stroke();
+  context.fillStyle='#ffffff';
+  context.font=`bold ${Math.round(11*scale)}px sans-serif`;
+  context.textAlign='center';
+  context.textBaseline='middle';
+  context.fillText(label,pt.x,pt.y+0.5);
+  context.restore();
+}
+
+function canvasCoords(cvs,e){
+  const r=cvs.getBoundingClientRect();
+  return {
+    x:clamp((e.clientX-r.left)*cvs.width/r.width,0,cvs.width),
+    y:clamp((e.clientY-r.top)*cvs.height/r.height,0,cvs.height)
+  };
+}
+
+// ---------- STEP 1: Flexible Multi-Layout Color Card ----------
+const CARD_PRESETS={
+  'booklet-2x7-col':{rows:2,cols:7,pads:1,order:'col',start:1,step:1,rowGap:36},
+  'booklet-2x7-row':{rows:2,cols:7,pads:1,order:'row',start:1,step:1,rowGap:36},
+  'strip-14x1':{rows:14,cols:1,pads:1,order:'col',start:1,step:1,rowGap:0},
+  'strip-1x14':{rows:1,cols:14,pads:1,order:'row',start:1,step:1,rowGap:0},
+  'multi-4pad':{rows:14,cols:4,pads:4,order:'row',start:1,step:1,rowGap:0}
+};
+
+function applyPreset(key){
+  const p=CARD_PRESETS[key];
+  if(!p)return;
+  $('#cardRows').value=p.rows;
+  $('#cardCols').value=p.cols;
+  $('#cardPads').value=String(p.pads);
+  $('#cardOrder').value=p.order;
+  $('#cardStart').value=p.start;
+  $('#cardStep').value=p.step;
+  $('#cardRowGap').value=p.rowGap;
+  $('#rowGapVal').textContent=p.rowGap;
+  if(cardCorners.length===4)redrawCard();
+}
+
+$('#cardPreset').onchange=e=>applyPreset(e.target.value);
+
+function cardGridConfig(){
+  const rows=clamp(Math.round($('#cardRows').valueAsNumber||2),1,30);
+  const cols=clamp(Math.round($('#cardCols').valueAsNumber||7),1,30);
+  const padCount=clamp(+$('#cardPads').value,1,4);
+  const order=$('#cardOrder').value;
+  const rowGap=clamp(+$('#cardRowGap').value||0,0,55)/100;
+  let count;
+  if(padCount===1){
+    count=rows*cols;
+  }else{
+    count=order==='col'?cols:rows;
+  }
+  return {rows,cols,padCount,order,rowGap,count};
+}
+
+function cardCellCoord(i,padIdx,cfg){
+  let row=0, col=0;
+  if(cfg.padCount===1){
+    if(cfg.order==='col'){
+      col=Math.floor(i/cfg.rows);
+      row=i%cfg.rows;
+    }else if(cfg.order==='snake'){
+      row=Math.floor(i/cfg.cols);
+      const rawCol=i%cfg.cols;
+      col=row%2===0?rawCol:(cfg.cols-1-rawCol);
+    }else{
+      row=Math.floor(i/cfg.cols);
+      col=i%cfg.cols;
+    }
+  }else{
+    if(cfg.order==='col'){
+      col=i;
+      row=padIdx;
+    }else{
+      row=i;
+      col=padIdx;
+    }
+  }
+  return {row,col};
+}
+
+function cardPoint(row,col,cfg){
+  const [a,b,c,d]=cardCorners;
+  const u=(col+.5)/cfg.cols;
+  let v=0.5;
+  if(cfg.rows>1){
+    const cellH=(1-cfg.rowGap)/cfg.rows;
+    const eachGap=cfg.rowGap/(cfg.rows-1);
+    v=row*(cellH+eachGap)+cellH/2;
+  }
+  return {
+    x:(1-u)*(1-v)*a.x+u*(1-v)*b.x+u*v*c.x+(1-u)*v*d.x,
+    y:(1-u)*(1-v)*a.y+u*(1-v)*b.y+u*v*c.y+(1-u)*v*d.y
+  };
+}
+
+function safeCardLabels(count){
+  const custom=$('#cardLabels').value.trim();
+  const labels=custom?custom.split(/[,，\s]+/).filter(Boolean).map(Number):Array.from({length:count},(_,i)=>+$('#cardStart').value+$('#cardStep').value*i);
+  if(labels.length===count&&labels.every(v=>Number.isFinite(v)&&v>=0&&v<=14))return labels;
+  return Array.from({length:count},(_,i)=>i+1);
+}
+
+function updateCornerPills(){
+  const pills=$$('#cornerKey .corner-pill');
+  pills.forEach((p,i)=>p.classList.toggle('done',i<cardCorners.length));
+}
+
+function redrawCard(){
+  if(!cardImage)return;
+  cardCtx.clearRect(0,0,cardCanvas.width,cardCanvas.height);
+  cardCtx.drawImage(cardImage,0,0,cardCanvas.width,cardCanvas.height);
+  if(cardWhitePoint)drawMarker(cardCtx,cardCanvas,cardWhitePoint,'W','#176d5a');
+  if(cardCorners.length>=2){
+    cardCtx.save();
+    cardCtx.strokeStyle='#e4a632';
+    cardCtx.lineWidth=Math.max(2,cardCanvas.width/320);
+    cardCtx.beginPath();
+    cardCtx.moveTo(cardCorners[0].x,cardCorners[0].y);
+    cardCorners.slice(1).forEach(p=>cardCtx.lineTo(p.x,p.y));
+    if(cardCorners.length===4)cardCtx.closePath();
+    cardCtx.stroke();
+    cardCtx.restore();
+  }
+  if(cardCorners.length===4){
+    const cfg=cardGridConfig(), labels=safeCardLabels(cfg.count);
+    const scale=Math.max(1,cardCanvas.width/750);
+    for(let i=0;i<cfg.count;i++){
+      for(let j=0;j<cfg.padCount;j++){
+        const {row,col}=cardCellCoord(i,j,cfg);
+        const p=cardPoint(row,col,cfg);
+        cardCtx.save();
+        cardCtx.fillStyle='rgba(255,255,255,.92)';
+        cardCtx.strokeStyle='#102c2c';
+        cardCtx.lineWidth=1.5*scale;
+        cardCtx.beginPath();
+        cardCtx.arc(p.x,p.y,4.5*scale,0,Math.PI*2);
+        cardCtx.fill();cardCtx.stroke();
+        if(j===0){
+          const txt=String(Number(labels[i].toFixed(1)));
+          cardCtx.font=`bold ${Math.round(11*scale)}px sans-serif`;
+          cardCtx.fillStyle='#102c2c';
+          cardCtx.strokeStyle='rgba(255,255,255,.9)';
+          cardCtx.lineWidth=3*scale;
+          cardCtx.strokeText(txt,p.x+7*scale,p.y+4*scale);
+          cardCtx.fillText(txt,p.x+7*scale,p.y+4*scale);
+        }
+        cardCtx.restore();
+      }
+    }
+  }
+  cardCorners.forEach((p,i)=>drawMarker(cardCtx,cardCanvas,p,String(i+1),'#d99018'));
+  updateCornerPills();
+}
+
+function cardSetStatus(t,c=''){$('#cardStatus').textContent=t;$('#cardStatus').className='status '+c}
+function updateCardModes(){
+  $('#cardWhiteMode').classList.toggle('active',cardMode==='white');
+  $('#cardCornerMode').classList.toggle('active',cardMode==='corners');
+}
+$('#cardWhiteMode').onclick=()=>{if(!cardLocked){cardMode='white';updateCardModes();cardSetStatus('请在比色卡上点击白色空白处作为白平衡参考 (W)。')}};
+$('#cardCornerMode').onclick=()=>{if(!cardLocked){cardMode='corners';updateCardModes();cardSetStatus('请在图上依次点击或拖动 1~4 号黄色角点。')}};
+function resetCardSelection(){
+  cardWhite=null;cardWhitePoint=null;cardCorners=[];cardMode='white';draggingCorner=-1;
+  updateCardModes();
+  redrawCard();
+  cardSetStatus(cardImage?'请先点击比色卡上的白色空白区域（或点“跳过白色参考”）。':'请先载入比色卡照片。');
+}
+function loadCardImage(src){
+  const img=new Image();
+  img.onload=()=>{
+    const max=1500,scale=Math.min(1,max/img.width,max/img.height);
+    cardCanvas.width=Math.round(img.width*scale);cardCanvas.height=Math.round(img.height*scale);
+    cardImage=img;syncCleanCanvas(img,cardCanvas,cleanCardCvs,cleanCardCtx);cardCanvas.hidden=false;$('#cardEmpty').hidden=true;
+    resetCardSelection();URL.revokeObjectURL(src);
+  };
+  img.onerror=()=>cardSetStatus('无法读取该图片，请使用 JPG 或 PNG。','bad');
+  img.src=src;
+}
+$('#cardFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadCardImage(URL.createObjectURL(f))};
+
+// Demo color card: classic 2x7 booklet (top: 1,3,5,7,9,11,13; bottom: 2,4,6,8,10,12,14)
+$('#cardDemo').onclick=()=>{
+  const img=document.createElement('canvas');img.width=960;img.height=560;
+  const g=img.getContext('2d');
+  g.fillStyle='#f4f3ec';g.fillRect(0,0,960,560);
+  g.fillStyle='#ffffff';g.fillRect(42,36,130,85);
+  g.fillStyle='#5b706b';g.font='bold 16px sans-serif';g.fillText('白色参考区',60,142);
+
+  // Draw 2x7 booklet grid with middle number band
+  const startX=195, colW=102, barW=64, topY=85, barH=130, botY=320;
+  g.fillStyle='#ffffff';g.fillRect(175,65,745,420);
+  for(let col=0;col<7;col++){
+    const oddIdx=col*2, evenIdx=col*2+1, x=startX+col*colW;
+    g.fillStyle=demoColors[oddIdx];g.fillRect(x,topY,barW,barH);
+    g.fillStyle=demoColors[evenIdx];g.fillRect(x,botY,barW,barH);
+    g.fillStyle='#133333';g.font='bold 22px sans-serif';g.textAlign='center';
+    g.fillText(String(oddIdx+1),x+barW/2,topY+barH+38);
+    g.fillText(String(evenIdx+1),x+barW/2,botY-18);
+  }
+  cardCanvas.width=960;cardCanvas.height=560;cardImage=img;syncCleanCanvas(img,cardCanvas,cleanCardCvs,cleanCardCtx);
+  cardCanvas.hidden=false;$('#cardEmpty').hidden=true;
+  $('#cardPreset').value='booklet-2x7-col';
+  applyPreset('booklet-2x7-col');
+  $('#cardLabels').value='';
+  resetCardSelection();
+  cardSetStatus('已载入 2×7 广泛比色卡演示图！请先点左上“白色参考区”，再依次点彩色块网格的 1→2→3→4 四个外角。');
+};
+
+$('#cardReset').onclick=resetCardSelection;
+$('#cardUndo').onclick=()=>{
+  if(!cardImage)return;
+  if(cardCorners.length>0){cardCorners.pop();redrawCard();cardSetStatus(`已撤销角点，当前已标 ${cardCorners.length}/4 个角。`)}
+  else if(cardWhitePoint){cardWhite=null;cardWhitePoint=null;cardMode='white';updateCardModes();redrawCard();cardSetStatus('已撤销白色参考，请重新点击白色空白区。')}
+};
+$('#cardSkipWhite').onclick=()=>{
+  if(!cardImage)return cardSetStatus('请先载入比色卡照片。','bad');
+  cardWhite=null;cardWhitePoint=null;cardMode='corners';updateCardModes();redrawCard();
+  cardSetStatus('已跳过白色参考，请依次点击色块网格的 1 左上、2 右上、3 右下、4 左下外角。','warn');
+};
+
+cardCanvas.addEventListener('pointerdown',e=>{
+  if(!cardImage||cardLocked)return;
+  const pt=canvasCoords(cardCanvas,e);
+  if(cardMode==='corners' && cardCorners.length===4){
+    const hitRadius=Math.max(28,cardCanvas.width/22);
+    const idx=cardCorners.findIndex(c=>Math.hypot(c.x-pt.x,c.y-pt.y)<=hitRadius);
+    if(idx!==-1){draggingCorner=idx;cardCanvas.setPointerCapture(e.pointerId);return}
+    cardSetStatus('四角已标好，请直接拖动 1~4 号黄色角点微调；如需重新框选，请点击“重选”或“撤销上一点”。');
+    return;
+  }
+  if(cardMode==='white'){
+    cardWhite=sampleCanvasAvg(cleanCardCtx,cleanCardCvs,pt.x,pt.y,10);
+    cardWhitePoint=pt;cardMode='corners';updateCardModes();redrawCard();
+    cardSetStatus(cardCorners.length===4?'白色参考 (W) 已更新！可继续拖动角点微调，或点击“保存并锁定基准比色卡”。':'白色参考 (W) 已读取！现在请依次点击色块网格的 1 左上、2 右上、3 右下、4 左下四个外角。');
+    return;
+  }
+  cardCorners.push(pt);
+  redrawCard();
+  cardSetStatus(cardCorners.length===4?'四个外角已标记！请核对白点旁的 pH 数字是否对准对应色块，可拖动角点或调“行间文字留白”。':`已标记 ${cardCorners.length}/4 个外角，请继续。`);
+});
+cardCanvas.addEventListener('pointermove',e=>{
+  if(draggingCorner===-1)return;
+  cardCorners[draggingCorner]=canvasCoords(cardCanvas,e);
+  redrawCard();
+});
+cardCanvas.addEventListener('pointerup',()=>{if(draggingCorner!==-1){draggingCorner=-1;cardSetStatus('角点位置已微调，点击“保存并锁定基准比色卡”即可更新。')}});
+
+['cardRows','cardCols','cardPads','cardOrder','cardStart','cardStep','cardLabels'].forEach(id=>{
+  $('#'+id).onchange=()=>{
+    if(['cardRows','cardCols','cardPads','cardOrder'].includes(id))$('#cardPreset').value='custom';
+    if(cardCorners.length===4)redrawCard();
+  };
+});
+$('#cardRowGap').oninput=e=>{$('#rowGapVal').textContent=e.target.value;if(cardCorners.length===4)redrawCard()};
+$('#cardRadiusScale').oninput=e=>{$('#radVal').textContent=e.target.value};
+
+function snapToColorCenter(p,radius,cellW,cellH){
+  const stepX=Math.max(2,cellW*0.14), stepY=Math.max(2,cellH*0.14);
+  let best=p, bestScore=Infinity;
+  for(let dy=-1;dy<=1;dy++){
+    for(let dx=-1;dx<=1;dx++){
+      const cx=clamp(p.x+dx*stepX,0,cardCanvas.width-1);
+      const cy=clamp(p.y+dy*stepY,0,cardCanvas.height-1);
+      const r=Math.max(3,Math.round(radius*0.8));
+      const sx=clamp(Math.round(cx-r),0,cardCanvas.width-1), sy=clamp(Math.round(cy-r),0,cardCanvas.height-1);
+      const w=Math.min(r*2+1,cardCanvas.width-sx), h=Math.min(r*2+1,cardCanvas.height-sy);
+      const d=cleanCardCtx.getImageData(sx,sy,w,h).data;
+      let mr=0,mg=0,mb=0,n=0;
+      for(let k=0;k<d.length;k+=4){mr+=d[k];mg+=d[k+1];mb+=d[k+2];n++}
+      if(!n)continue;
+      mr/=n;mg/=n;mb/=n;
+      let vSum=0;
+      for(let k=0;k<d.length;k+=4){vSum+=(d[k]-mr)**2+(d[k+1]-mg)**2+(d[k+2]-mb)**2}
+      const variance=vSum/n;
+      const lum=(mr+mg+mb)/3;
+      // Penalize near-white paper regions and high-variance text edges
+      const paperPenalty=lum>235 && Math.max(mr,mg,mb)-Math.min(mr,mg,mb)<14 ? 4000 : 0;
+      const score=variance+paperPenalty;
+      if(score<bestScore){bestScore=score;best={x:cx,y:cy}}
+    }
+  }
+  return best;
+}
+
+function boxDilate(mask,w,h,r){
+  const tmp=new Uint8Array(w*h), out=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){
+    let cnt=0, row=y*w;
+    for(let x=0;x<Math.min(w,r+1);x++)cnt+=mask[row+x];
+    for(let x=0;x<w;x++){
+      if(x+r<w && x>0)cnt+=mask[row+x+r];
+      if(x-r-1>=0)cnt-=mask[row+x-r-1];
+      tmp[row+x]=cnt>0?1:0;
+    }
+  }
+  for(let x=0;x<w;x++){
+    let cnt=0;
+    for(let y=0;y<Math.min(h,r+1);y++)cnt+=tmp[y*w+x];
+    for(let y=0;y<h;y++){
+      if(y+r<h && y>0)cnt+=tmp[(y+r)*w+x];
+      if(y-r-1>=0)cnt-=tmp[(y-r-1)*w+x];
+      out[y*w+x]=cnt>0?1:0;
+    }
+  }
+  return out;
+}
+function boxErode(mask,w,h,r){
+  const inv=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++)inv[i]=mask[i]?0:1;
+  const dil=boxDilate(inv,w,h,r);
+  const out=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++)out[i]=dil[i]?0:1;
+  return out;
+}
+function labelComponents(mask,w,h){
+  const labels=new Int32Array(w*h), q=new Int32Array(w*h), comps=[];
+  let cid=0;
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const p=y*w+x;
+      if(!mask[p]||labels[p])continue;
+      cid++;
+      let head=0, tail=0, area=0, sx=0, sy=0;
+      q[tail++]=p; labels[p]=cid;
+      while(head<tail){
+        const cur=q[head++], cx=cur%w, cy=(cur/w)|0;
+        area++; sx+=cx; sy+=cy;
+        if(cx>0 && mask[cur-1] && !labels[cur-1]){labels[cur-1]=cid;q[tail++]=cur-1}
+        if(cx+1<w && mask[cur+1] && !labels[cur+1]){labels[cur+1]=cid;q[tail++]=cur+1}
+        if(cy>0 && mask[cur-w] && !labels[cur-w]){labels[cur-w]=cid;q[tail++]=cur-w}
+        if(cy+1<h && mask[cur+w] && !labels[cur+w]){labels[cur+w]=cid;q[tail++]=cur+w}
+      }
+      comps.push({id:cid,area,cx:sx/area,cy:sy/area});
+    }
+  }
+  return {labels,comps};
+}
+
+function autoDetectCard(){
+  if(!cardImage)return cardSetStatus('请先载入比色卡照片，再使用智能框选。','bad');
+  const maxD=260, scale=Math.min(1,maxD/cardCanvas.width,maxD/cardCanvas.height);
+  const w=Math.max(24,Math.round(cardCanvas.width*scale)), h=Math.max(24,Math.round(cardCanvas.height*scale));
+  const off=document.createElement('canvas');off.width=w;off.height=h;
+  const octx=off.getContext('2d',{willReadFrequently:true});
+  octx.drawImage(cardImage,0,0,w,h);
+  const data=octx.getImageData(0,0,w,h).data;
+
+  const lum=new Float32Array(w*h), chr=new Float32Array(w*h);
+  const whiteMask=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){
+    const idx=i*4, r=data[idx], g=data[idx+1], b=data[idx+2];
+    const mx=Math.max(r,g,b), mn=Math.min(r,g,b);
+    lum[i]=(r+g+b)/3; chr[i]=mx-mn;
+    if(mn>150 && chr[i]<30)whiteMask[i]=1;
+  }
+
+  // 1. Morphological close on white paper to isolate the pH card booklet from background/hands/loose strips
+  const closed=boxErode(boxDilate(whiteMask,w,h,8),w,h,8);
+  const cardCC=labelComponents(closed,w,h);
+  let cardRegion=null;
+  if(cardCC.comps.length){
+    cardCC.comps.sort((a,b)=>b.area-a.area);
+    const bestCard=cardCC.comps[0];
+    if(bestCard.area>w*h*0.04){
+      cardRegion=new Uint8Array(w*h);
+      for(let i=0;i<w*h;i++)if(cardCC.labels[i]===bestCard.id)cardRegion[i]=1;
+    }
+  }
+  const cardInner=cardRegion?boxErode(cardRegion,w,h,1):new Uint8Array(w*h).fill(1);
+
+  // Estimate paper white reference strictly inside eroded pure-white paper patches
+  const pureWhite=boxErode(whiteMask,w,h,2);
+  const whitePts=[], whiteLums=[];
+  for(let i=0;i<w*h;i++){
+    if(cardInner[i] && whiteMask[i])whiteLums.push(lum[i]);
+    if(cardInner[i] && pureWhite[i]){
+      whitePts.push({x:i%w,y:(i/w)|0,lum:lum[i]});
+    }
+  }
+  let paperLum=220;
+  if(whiteLums.length){
+    whiteLums.sort((a,b)=>a-b);
+    paperLum=whiteLums[Math.floor(whiteLums.length*0.5)];
+  }
+  if(whitePts.length){
+    const nonGlare=whitePts.filter(p=>p.lum<252);
+    const pool=nonGlare.length>=12?nonGlare:whitePts;
+    pool.sort((a,b)=>b.lum-a.lum);
+    const pick=pool[Math.min(pool.length-1,Math.floor(pool.length*0.15))];
+    cardWhitePoint={x:clamp(pick.x/scale,0,cardCanvas.width),y:clamp(pick.y/scale,0,cardCanvas.height)};
+    cardWhite=sampleCanvasAvg(cleanCardCtx,cleanCardCvs,cardWhitePoint.x,cardWhitePoint.y,8);
+  }
+
+  // 2. Color bars inside cardInner (open 3x3 kills thin printed numbers)
+  const barRaw=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){
+    if(!cardInner[i])continue;
+    if((chr[i]>18 && lum[i]<paperLum*0.95) || lum[i]<paperLum*0.72)barRaw[i]=1;
+  }
+  const barClean=boxDilate(boxErode(barRaw,w,h,1),w,h,1);
+  const barCC=labelComponents(barClean,w,h);
+  let comps=barCC.comps.filter(c=>c.area>=20);
+  if(comps.length<3){
+    return cardSetStatus('未能自动识别到足够的色块，请手动点选白色参考与四个外角。','warn');
+  }
+
+  const cfg=cardGridConfig();
+  const topAreas=comps.map(c=>c.area).sort((a,b)=>b-a).slice(0,Math.max(4,cfg.count));
+  const medArea=topAreas[Math.floor(topAreas.length/2)];
+  comps=comps.filter(c=>c.area>=0.40*medArea && c.area<=1.80*medArea);
+
+  if(comps.length>=5){
+    comps.forEach(c=>{
+      const dists=comps.filter(o=>o!==c).map(o=>Math.hypot(c.cx-o.cx,c.cy-o.cy)).sort((a,b)=>a-b);
+      c.nn2=dists[Math.min(1,dists.length-1)];
+    });
+    const nn2s=comps.map(c=>c.nn2).sort((a,b)=>a-b);
+    const medNn2=nn2s[Math.floor(nn2s.length/2)];
+    comps=comps.filter(c=>c.nn2<=Math.max(medNn2*1.9,18));
+  }
+
+  const keepIds=new Set(comps.map(c=>c.id));
+  const pts=[];
+  for(let i=0;i<w*h;i++)if(keepIds.has(barCC.labels[i]))pts.push({x:i%w,y:(i/w)|0});
+  if(pts.length<20)return cardSetStatus('有效色块像素过少，请手动框选四个外角。','warn');
+
+  // 3. Minimum-area rotated bounding box (-45..44 deg)
+  let bestArea=Infinity, bestBox=null;
+  for(let deg=-45;deg<45;deg+=2){
+    const rad=deg*Math.PI/180, ca=Math.cos(rad), sa=Math.sin(rad);
+    let uMin=Infinity,uMax=-Infinity,vMin=Infinity,vMax=-Infinity;
+    for(const p of pts){
+      const u=p.x*ca+p.y*sa, v=-p.x*sa+p.y*ca;
+      if(u<uMin)uMin=u;if(u>uMax)uMax=u;
+      if(v<vMin)vMin=v;if(v>vMax)vMax=v;
+    }
+    const area=(uMax-uMin)*(vMax-vMin);
+    if(area<bestArea){bestArea=area;bestBox={ca,sa,uMin,uMax,vMin,vMax}}
+  }
+  const {ca,sa,uMin,uMax,vMin,vMax}=bestBox;
+  const toCanvas=(u,v)=>({
+    x:clamp((u*ca-v*sa)/scale,0,cardCanvas.width),
+    y:clamp((u*sa+v*ca)/scale,0,cardCanvas.height)
+  });
+
+  // Match long/short side to cols/rows so tilted cards never rotate 90 deg
+  const uSpan=uMax-uMin, vSpan=vMax-vMin;
+  let pTL,pTR,pBR,pBL, vVals, vMinBox, vMaxBox;
+  if((cfg.cols>cfg.rows && uSpan<vSpan)||(cfg.rows>cfg.cols && uSpan>vSpan)){
+    pTL=toCanvas(uMin,vMin);pTR=toCanvas(uMin,vMax);pBR=toCanvas(uMax,vMax);pBL=toCanvas(uMax,vMin);
+    if(pTR.x<pTL.x){[pTL,pTR,pBR,pBL]=[pBR,pBL,pTL,pTR]}
+    vVals=pts.map(p=>p.x*ca+p.y*sa); vMinBox=uMin; vMaxBox=uMax;
+  }else{
+    pTL=toCanvas(uMin,vMin);pTR=toCanvas(uMax,vMin);pBR=toCanvas(uMax,vMax);pBL=toCanvas(uMin,vMax);
+    if(pTR.x<pTL.x){[pTL,pTR,pBR,pBL]=[pTR,pTL,pBL,pBR]}
+    if(pBL.y<pTL.y){[pTL,pTR,pBR,pBL]=[pBL,pBR,pTL,pTR]}
+    vVals=pts.map(p=>-p.x*sa+p.y*ca); vMinBox=vMin; vMaxBox=vMax;
+  }
+  cardCorners=[pTL,pTR,pBR,pBL];
+  cardMode='corners';updateCardModes();
+
+  // 4. Auto-estimate row gap if 2-row chart has a middle number band
+  if(cfg.rows===2){
+    const bins=new Int32Array(20), vSpanBox=Math.max(1e-5,vMaxBox-vMinBox);
+    for(const v of vVals)bins[clamp(Math.floor(((v-vMinBox)/vSpanBox)*20),0,19)]++;
+    const peak=Math.max(...bins);
+    let gapBins=0;
+    for(let b=5;b<=14;b++)if(bins[b]<peak*0.28)gapBins++;
+    const estGap=clamp(Math.round((gapBins/20)*100),0,52);
+    $('#cardRowGap').value=estGap;$('#rowGapVal').textContent=estGap;
+  }
+
+  redrawCard();
+  cardSetStatus(`✨ 已从比色卡白纸区域内智能锁定 ${comps.length} 个色块并拟合外框！请核对白点数字，可直接点击“生成基准比色卡”。`);
+}
+
+$('#cardAutoDetect').onclick=autoDetectCard;
+
+function getCardLabelsStrict(count){
+  const custom=$('#cardLabels').value.trim();
+  const labels=custom?custom.split(/[,，\s]+/).filter(Boolean).map(Number):Array.from({length:count},(_,i)=>+$('#cardStart').value+$('#cardStep').value*i);
+  if(labels.length!==count||labels.some(v=>!Number.isFinite(v)||v<0||v>14))throw Error(`当前网格共有 ${count} 档，请提供 ${count} 个 0～14 之间的有效 pH 标签。`);
+  return labels;
+}
+
+$('#cardImport').onclick=()=>{
+  try{
+    if(!cardImage||cardCorners.length!==4)throw Error('请先载入比色卡照片并标出色块网格的 4 个外角。');
+    const cfg=cardGridConfig(), labels=getCardLabelsStrict(cfg.count);
+    const top=Math.hypot(cardCorners[1].x-cardCorners[0].x,cardCorners[1].y-cardCorners[0].y);
+    const bottom=Math.hypot(cardCorners[2].x-cardCorners[3].x,cardCorners[2].y-cardCorners[3].y);
+    const left=Math.hypot(cardCorners[3].x-cardCorners[0].x,cardCorners[3].y-cardCorners[0].y);
+    const right=Math.hypot(cardCorners[2].x-cardCorners[1].x,cardCorners[2].y-cardCorners[1].y);
+    const ratio=(+$('#cardRadiusScale').value)/100;
+    const radius=clamp(Math.round(ratio*Math.min((top+bottom)/2/cfg.cols,(left+right)/2/cfg.rows)),3,32);
+    const stamp=Date.now();
+    const newRows=labels.map((ph,i)=>{
+      const colors=[];
+      for(let j=0;j<cfg.padCount;j++){
+        const {row,col}=cardCellCoord(i,j,cfg);
+        let p=cardPoint(row,col,cfg);
+        if($('#cardSmartSnap').checked){
+          p=snapToColorCenter(p,radius,(top+bottom)/2/cfg.cols,(left+right)/2/cfg.rows);
+        }
+        colors.push(normalizeWith(sampleCanvasAvg(cleanCardCtx,cleanCardCvs,p.x,p.y,radius),cardWhite));
+      }
+      return {id:`card-${stamp}-${i}`,ph:+ph.toFixed(3),pads:cfg.padCount,feature:colors.flatMap(rgbToLab),colors,source:'card',created:new Date().toISOString()};
+    });
+    records=records.filter(r=>!(r.source==='card'&&r.pads===cfg.padCount)).concat(newRows).sort((a,b)=>a.ph-b.ph);
+    saveAllRecords();
+    setCardLocked(true);
+    cardSetStatus(`基准比色卡已保存并锁定（${newRows.length} 档 · ${cfg.padCount} 色块）！如需修改请点击“✏️ 编辑比色卡”。现在可以直接跳到第三步测未知试纸。`);
+    setSampleStatus('基准比色卡已就绪！请载入待测试纸照片开始测量。');
+  }catch(err){cardSetStatus(err.message,'bad')}
+};
+
+function setCardLocked(locked){
+  cardLocked=locked;
+  $('#cardLockBadge').hidden=!locked;
+  $('#cardEditBtn').hidden=!locked;
+  $('#cardImport').hidden=locked;
+  cardCanvas.style.cursor=locked?'default':'crosshair';
+  ['cardFile','cardDemo','cardAutoDetect','cardUndo','cardReset','cardWhiteMode','cardCornerMode','cardSkipWhite','cardPreset','cardRows','cardCols','cardPads','cardOrder','cardStart','cardStep','cardRowGap','cardRadiusScale','cardLabels','cardSmartSnap'].forEach(id=>{
+    const el=$('#'+id);if(el)el.disabled=locked;
+  });
+}
+
+$('#cardEditBtn').onclick=()=>{
+  setCardLocked(false);
+  cardSetStatus('已解锁编辑模式！你可以重新框选、拖动角点或调整网格参数，完成后点击“保存并锁定基准比色卡”。');
+};
+
+// ---------- STEP 2: Optional Buffer Calibration ----------
+$('#step2').ontoggle=()=>{$('#optToggleLabel').textContent=$('#step2').open?'收起设置 ▴':'展开设置 ▾'};
+
+function activePadCount(){
+  const cardRecs=records.filter(r=>r.source==='card');
+  if(cardRecs.length)return cardRecs[0].pads;
+  if(records.length)return records[0].pads;
+  return +$('#cardPads').value||1;
+}
+
+function redrawBuf(){
+  if(!bufImage)return;
+  bufCtx.clearRect(0,0,bufCanvas.width,bufCanvas.height);
+  bufCtx.drawImage(bufImage,0,0,bufCanvas.width,bufCanvas.height);
+  if(bufWhitePoint)drawMarker(bufCtx,bufCanvas,bufWhitePoint,'W','#176d5a');
+  bufPadPoints.forEach((p,i)=>drawMarker(bufCtx,bufCanvas,p,String(i+1),'#d99018'));
+}
+function updateBufModes(){
+  $('#bufWhiteMode').classList.toggle('active',bufMode==='white');
+  $('#bufPadMode').classList.toggle('active',bufMode==='pad');
+}
+$('#bufWhiteMode').onclick=()=>{bufMode='white';updateBufModes()};
+$('#bufPadMode').onclick=()=>{bufMode='pad';updateBufModes()};
+function resetBufSelection(){
+  bufWhite=null;bufWhitePoint=null;bufPads=[];bufPadPoints=[];bufMode='white';updateBufModes();redrawBuf();
+  $('#bufStatus').textContent=bufImage?'请点击白色参考（可跳过），再按从左到右点击试纸色块。':'等待载入已知缓冲液试纸照片。';
+  $('#bufStatus').className='status';
+}
+$('#bufFile').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const src=URL.createObjectURL(f), img=new Image();
+  img.onload=()=>{
+    const max=1200,scale=Math.min(1,max/img.width,max/img.height);
+    bufCanvas.width=Math.round(img.width*scale);bufCanvas.height=Math.round(img.height*scale);
+    bufImage=img;syncCleanCanvas(img,bufCanvas,cleanBufCvs,cleanBufCtx);bufCanvas.hidden=false;$('#bufEmpty').hidden=true;resetBufSelection();URL.revokeObjectURL(src);
+  };
+  img.src=src;
+};
+$('#bufSkipWhite').onclick=()=>{bufWhite=null;bufWhitePoint=null;bufMode='pad';updateBufModes();redrawBuf();$('#bufStatus').textContent='已跳过白色参考，请点击试纸色块。';$('#bufStatus').className='status warn'};
+$('#bufReset').onclick=resetBufSelection;
+$('#bufUndo').onclick=()=>{
+  if(bufPadPoints.length){bufPadPoints.pop();bufPads.pop();redrawBuf();$('#bufStatus').textContent=`已撤销，当前已读 ${bufPads.length}/${activePadCount()} 个色块。`}
+  else if(bufWhitePoint){bufWhite=null;bufWhitePoint=null;bufMode='white';updateBufModes();redrawBuf();$('#bufStatus').textContent='已撤销白色参考。'}
+};
+bufCanvas.onclick=e=>{
+  if(!bufImage)return;
+  const pt=canvasCoords(bufCanvas,e), radius=Math.max(4,Math.round(Math.min(bufCanvas.width,bufCanvas.height)*.014));
+  const c=sampleCanvasAvg(cleanBufCtx,cleanBufCvs,pt.x,pt.y,radius);
+  if(bufMode==='white'){bufWhite=c;bufWhitePoint=pt;bufMode='pad';updateBufModes();redrawBuf();$('#bufStatus').textContent=`白色参考已读取，请点选 ${activePadCount()} 个试纸色块。`}
+  else{
+    const need=activePadCount();
+    if(bufPads.length>=need){bufPads=[];bufPadPoints=[]}
+    bufPads.push(c);bufPadPoints.push(pt);redrawBuf();
+    $('#bufStatus').textContent=bufPads.length===need?'色块读取完成，请输入真实 pH 并保存。':`已读取 ${bufPads.length}/${need} 个色块。`;
+  }
+};
+$('#addBufferBtn').onclick=()=>{
+  const ph=$('#knownPh').valueAsNumber, need=activePadCount();
+  if(!Number.isFinite(ph)||ph<0||ph>14){$('#bufStatus').textContent='请输入 0～14 的真实 pH 值。';$('#bufStatus').className='status bad';return}
+  if(bufPads.length!==need){$('#bufStatus').textContent=`请先读取完整的 ${need} 个试纸色块。`;$('#bufStatus').className='status bad';return}
+  const cols=bufPads.map(c=>normalizeWith(c,bufWhite));
+  records.push({id:'buf-'+Date.now(),ph:+ph.toFixed(3),pads:need,feature:cols.flatMap(rgbToLab),colors:cols,source:'buffer',created:new Date().toISOString()});
+  records.sort((a,b)=>a.ph-b.ph);
+  saveAllRecords();
+  $('#knownPh').value='';
+  $('#bufStatus').textContent=`已保存 pH ${ph.toFixed(2)} 缓冲液实测修正！`;$('#bufStatus').className='status';
+};
+
+$('#clearDataBtn').onclick=()=>{
+  if(!records.length)return;
+  if(!clearConfirmPending){
+    clearConfirmPending=true;
+    $('#clearDataBtn').textContent='再次点击确认清空';
+    setTimeout(()=>{clearConfirmPending=false;$('#clearDataBtn').textContent='清空全部校准'},3500);
+    return;
+  }
+  clearConfirmPending=false;$('#clearDataBtn').textContent='清空全部校准';
+  records=[];saveAllRecords();
+};
+
+// ---------- STEP 3: Sample Measurement & Prediction ----------
+function redrawSample(){
+  if(!sampleImage)return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(sampleImage,0,0,canvas.width,canvas.height);
+  if(whitePoint)drawMarker(ctx,canvas,whitePoint,'W','#176d5a');
+  padPoints.forEach((p,i)=>drawMarker(ctx,canvas,p,String(i+1),'#d99018'));
+}
+function updateModes(){$('#whiteMode').classList.toggle('active',mode==='white');$('#padMode').classList.toggle('active',mode==='pad')}
+function setSampleStatus(t,c=''){$('#sampleStatus').textContent=t;$('#sampleStatus').className='status '+c}
+function renderSwatches(){
+  const need=activePadCount();
+  $('#needPadText').textContent=need;
+  $('#padMode').textContent=`试纸色块 (共 ${need} 块)`;
+  $('#swatches').innerHTML='';
+  for(let i=0;i<need;i++){
+    const d=document.createElement('div');
+    d.className='swatch'+(pads[i]?' used':'');
+    if(pads[i])d.style.background=colorCss(normalizeWith(pads[i],white));
+    d.innerHTML=`<span>${need===1?'色块':i+1}</span>`;
+    $('#swatches').append(d);
+  }
+}
+function resetPoints(){
+  white=null;whitePoint=null;pads=[];padPoints=[];mode='white';
+  redrawSample();renderSwatches();updateModes();
+  setSampleStatus(sampleImage?'请先点击画面中的白色参考区（或点击“没有白色参考”）。':'请载入待测试纸照片。');
+}
+$('#file').onchange=e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const src=URL.createObjectURL(f), img=new Image();
+  img.onload=()=>{
+    const max=1400,scale=Math.min(1,max/img.width,max/img.height);
+    canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
+    sampleImage=img;syncCleanCanvas(img,canvas,cleanSampleCvs,cleanSampleCtx);canvas.hidden=false;$('#empty').hidden=true;resetPoints();URL.revokeObjectURL(src);
+  };
+  img.onerror=()=>setSampleStatus('无法读取图片，请换用 JPG 或 PNG。','bad');
+  img.src=src;
+};
+$('#reuseCardImg').onclick=()=>{
+  if(!cardImage)return setSampleStatus('第 1 步尚未载入比色卡照片，请先在第 1 步或此处选择图片。','bad');
+  const max=1400,scale=Math.min(1,max/cardImage.width,max/cardImage.height);
+  canvas.width=Math.round(cardImage.width*scale);canvas.height=Math.round(cardImage.height*scale);
+  sampleImage=cardImage;syncCleanCanvas(cardImage,canvas,cleanSampleCvs,cleanSampleCtx);
+  canvas.hidden=false;$('#empty').hidden=true;resetPoints();
+  setSampleStatus('已沿用第 1 步照片！同框照片请手动点选白色参考 (W) 与手里/旁的待测试纸色块。');
+};
+$('#demo').onclick=()=>{
+  const img=document.createElement('canvas');img.width=900;img.height=480;
+  const g=img.getContext('2d');
+  const grad=g.createLinearGradient(0,0,900,480);grad.addColorStop(0,'#f3ead8');grad.addColorStop(1,'#dfd3bc');
+  g.fillStyle=grad;g.fillRect(0,0,900,480);
+  g.fillStyle='rgb(250,234,205)';g.fillRect(75,85,180,165);
+  g.fillStyle='#4a4438';g.font='bold 21px sans-serif';g.fillText('白色参考纸',105,280);
+  g.fillStyle='#f8f4e8';g.fillRect(340,175,460,95);
+  g.fillStyle='rgb(70,160,118)';g.fillRect(520,192,100,62);
+  g.fillStyle='#4a4438';g.fillText('偏暖光下的待测试纸（真实约 pH 7.0）',385,310);
+  canvas.width=900;canvas.height=480;sampleImage=img;syncCleanCanvas(img,canvas,cleanSampleCvs,cleanSampleCtx);
+  canvas.hidden=false;$('#empty').hidden=true;
+  resetPoints();
+  setSampleStatus('已载入偏暖光演示试纸！请先点左侧“白色参考纸”，再点右侧绿色试纸色块，体验校准前后差异。');
+};
+function autoDetectSample(){
+  if(!sampleImage)return setSampleStatus('请先载入待测试纸照片。','bad');
+  const maxD=240, scale=Math.min(1,maxD/canvas.width,maxD/canvas.height);
+  const w=Math.max(24,Math.round(canvas.width*scale)), h=Math.max(24,Math.round(canvas.height*scale));
+  const off=document.createElement('canvas');off.width=w;off.height=h;
+  const octx=off.getContext('2d',{willReadFrequently:true});
+  octx.drawImage(sampleImage,0,0,w,h);
+  const data=octx.getImageData(0,0,w,h).data;
+
+  const lum=new Float32Array(w*h), chr=new Float32Array(w*h), whiteMask=new Uint8Array(w*h), padMask=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++){
+    const idx=i*4, r=data[idx], g=data[idx+1], b=data[idx+2];
+    const mx=Math.max(r,g,b), mn=Math.min(r,g,b);
+    lum[i]=(r+g+b)/3; chr[i]=mx-mn;
+    if(mn>155 && chr[i]<32)whiteMask[i]=1;
+    if((chr[i]>24 && lum[i]>25 && lum[i]<242)||(lum[i]<115 && chr[i]>12))padMask[i]=1;
+  }
+
+  const pureW=boxErode(whiteMask,w,h,2);
+  const wPts=[];
+  for(let i=0;i<w*h;i++)if(pureW[i])wPts.push({x:i%w,y:(i/w)|0,lum:lum[i]});
+  const radius=Math.max(4,Math.round(Math.min(canvas.width,canvas.height)*.013));
+  if(wPts.length){
+    const nonGlare=wPts.filter(p=>p.lum<252);
+    const pool=nonGlare.length>=8?nonGlare:wPts;
+    pool.sort((a,b)=>b.lum-a.lum);
+    const wp=pool[Math.min(pool.length-1,Math.floor(pool.length*0.2))];
+    whitePoint={x:clamp(wp.x/scale,0,canvas.width),y:clamp(wp.y/scale,0,canvas.height)};
+    white=sampleCanvasAvg(cleanSampleCtx,cleanSampleCvs,whitePoint.x,whitePoint.y,radius);
+  }
+
+  const cleanPad=boxDilate(boxErode(padMask,w,h,1),w,h,1);
+  const padCC=labelComponents(cleanPad,w,h);
+  const need=activePadCount();
+  const candidates=padCC.comps.filter(c=>c.area>=16).sort((a,b)=>b.area-a.area).slice(0,need).sort((a,b)=>a.cx-b.cx);
+  if(candidates.length<need){
+    redrawSample();renderSwatches();
+    return setSampleStatus('未完整识别到试纸色块，请手动点击画面中的色块位置。','warn');
+  }
+  padPoints=candidates.map(c=>({x:clamp(c.cx/scale,0,canvas.width),y:clamp(c.cy/scale,0,canvas.height)}));
+  pads=padPoints.map(pt=>sampleCanvasAvg(cleanSampleCtx,cleanSampleCvs,pt.x,pt.y,radius));
+  mode='pad';
+  redrawSample();renderSwatches();updateModes();
+  setSampleStatus(`✨ 已自动识别白色参考 (W) 与 ${need} 个试纸色块！请核对位置后点击“立即识别 pH”。`);
+}
+
+$('#sampleAutoDetect').onclick=autoDetectSample;
+$('#resetPoints').onclick=resetPoints;
+$('#undoSample').onclick=()=>{
+  if(!sampleImage)return;
+  if(padPoints.length){padPoints.pop();pads.pop();redrawSample();renderSwatches();setSampleStatus(`已撤销色块，当前已读 ${pads.length}/${activePadCount()} 个。`)}
+  else if(whitePoint){white=null;whitePoint=null;mode='white';redrawSample();renderSwatches();updateModes();setSampleStatus('已撤销白色参考，请重新点击白色参考区。')}
+};
+$('#whiteMode').onclick=()=>{mode='white';updateModes()};
+$('#padMode').onclick=()=>{mode='pad';updateModes()};
+$('#noWhite').onclick=()=>{white=null;whitePoint=null;mode='pad';redrawSample();renderSwatches();updateModes();setSampleStatus('已跳过白色参考，将直接使用原始颜色预测。','warn')};
+
+canvas.onclick=e=>{
+  if(!sampleImage)return;
+  const pt=canvasCoords(canvas,e), radius=Math.max(4,Math.round(Math.min(canvas.width,canvas.height)*.013));
+  const c=sampleCanvasAvg(cleanSampleCtx,cleanSampleCvs,pt.x,pt.y,radius);
+  if(mode==='white'){
+    white=c;whitePoint=pt;mode='pad';
+    redrawSample();renderSwatches();updateModes();
+    const rgbTxt=c.map(v=>Math.round(v)).join(', ');
+    setSampleStatus(`白色参考 (W) 已读取（RGB: ${rgbTxt}）！现在请按顺序点击 ${activePadCount()} 个试纸色块。`);
+  }else{
+    const need=activePadCount();
+    if(pads.length>=need){pads=[];padPoints=[]}
+    pads.push(c);padPoints.push(pt);
+    redrawSample();renderSwatches();
+    setSampleStatus(pads.length===need?'色块读取完成，点击“立即识别 pH”查看结果！':`已读取 ${pads.length}/${need} 个色块，请继续。`);
+  }
+};
+
+function compatibleData(){
+  const need=activePadCount();
+  return records.filter(r=>r.pads===need&&Array.isArray(r.feature)&&r.feature.length===need*3);
+}
+
+function predictFromFeature(feature,data,excludeIdx=-1){
+  const ds=data.filter((_,i)=>i!==excludeIdx).map(r=>({r,d:featureDistance(feature,r.feature)})).sort((a,b)=>a.d-b.d);
+  if(!ds.length)return null;
+  if(ds[0].d<0.15)return {ph:ds[0].r.ph,nearest:ds[0].d,neighbors:ds.slice(0,3)};
+  const minPh=Math.min(...data.map(r=>r.ph)), maxPh=Math.max(...data.map(r=>r.ph));
+  if((ds[0].r.ph===minPh||ds[0].r.ph===maxPh)&&ds[0].d<2.5&&ds[1]&&ds[1].d>ds[0].d*1.8){
+    return {ph:ds[0].r.ph,nearest:ds[0].d,neighbors:ds.slice(0,3)};
+  }
+  const chosen=ds.slice(0,Math.min(3,ds.length));
+  const weights=chosen.map(x=>1/Math.max(0.25,x.d)**2);
+  const wSum=weights.reduce((a,b)=>a+b,0);
+  const ph=chosen.reduce((s,x,i)=>s+x.r.ph*weights[i],0)/wSum;
+  return {ph,nearest:ds[0].d,neighbors:chosen};
+}
+
+function computeModelMetrics(data){
+  if(data.length<3)return null;
+  const errs=data.map((r,i)=>Math.abs(predictFromFeature(r.feature,data,i).ph-r.ph));
+  const mae=errs.reduce((a,b)=>a+b,0)/errs.length;
+  const min=Math.min(...data.map(r=>r.ph)), max=Math.max(...data.map(r=>r.ph));
+  return {mae,min,max};
+}
+
+$('#predictButton').onclick=()=>{
+  const need=activePadCount(), data=compatibleData(), m=computeModelMetrics(data);
+  if(!m)return setSampleStatus('请先完成第一步生成基准比色卡（至少 3 个档位）。','bad');
+  if(pads.length!==need)return setSampleStatus(`请先在图片上点选完整的 ${need} 个试纸色块。`,'bad');
+
+  const calFeature=pads.map(c=>normalizeWith(c,white)).flatMap(rgbToLab);
+  const rawFeature=pads.flatMap(rgbToLab);
+  const calPred=predictFromFeature(calFeature,data);
+  const rawPred=predictFromFeature(rawFeature,data);
+
+  const ph=clamp(calPred.ph,0,14), rawPh=clamp(rawPred.ph,0,14);
+  const unc=Math.max(m.mae,0.1);
+  const nearestPh=Number(calPred.neighbors[0].r.ph);
+  $('#phResult').textContent=ph.toFixed(1);
+  $('#uncertainty').textContent=`最近档位 pH ${nearestPh.toFixed(1)} · 估计不确定度 ± ${unc.toFixed(1)} pH`;
+  $('#rawPhCompare').textContent=white?`pH ${rawPh.toFixed(1)}（未白平衡）`:`pH ${rawPh.toFixed(1)}（未选白点）`;
+  $('#needle').hidden=false;
+  $('#needle').style.left=`calc(${ph/14*100}% - 2px)`;
+  $('#mae').textContent=m.mae.toFixed(2)+' pH';
+  $('#nearest').textContent=calPred.nearest.toFixed(1);
+  $('#range').textContent=`${m.min.toFixed(1)}–${m.max.toFixed(1)}`;
+
+  const matchHtml=calPred.neighbors.map(n=>{
+    const col=n.r.colors&&n.r.colors[0]?colorCss(n.r.colors[0]):'#888';
+    return `<div class="match-box"><div class="match-swatch" style="background:${col}"></div><div class="match-info"><b>pH ${Number(n.r.ph).toFixed(1)}</b><small>ΔE ${n.d.toFixed(1)}</small></div></div>`;
+  }).join('');
+  $('#topMatches').innerHTML=matchHtml;
+
+  const quality=calPred.nearest<4?'颜色与标准比色卡高度吻合，结果可靠。':calPred.nearest<9?'颜色处于相邻标准色阶之间，已做加权插值。':'与现有比色卡色差偏大，建议检查白平衡或补充缓冲液实测校准。';
+  $('#explain').textContent=quality;
+  setSampleStatus('测量完成！可输入备注并点击“记入实验记录”，用于对比不同光照下的表现。',calPred.nearest>=9?'warn':'');
+
+  lastPrediction={rawPh:+rawPh.toFixed(2),calPh:+ph.toFixed(2),de:+calPred.nearest.toFixed(2)};
+  $('#saveLogBtn').disabled=false;
+};
+
+// ---------- Experiment Logs & CSV Export ----------
+function renderLogs(){
+  const wrap=$('#logWrap'), body=$('#logBody');
+  if(!logs.length){wrap.hidden=true;return}
+  wrap.hidden=false;
+  body.innerHTML=logs.map((l,i)=>`<tr><td>${i+1}</td><td>${escapeHtml(l.note||'未备注')}</td><td>${l.rawPh.toFixed(1)}</td><td><b>${l.calPh.toFixed(1)}</b></td><td>${l.de.toFixed(1)}</td></tr>`).join('');
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+
+$('#saveLogBtn').onclick=()=>{
+  if(!lastPrediction)return;
+  const note=$('#sampleNote').value.trim()||`实验样品 #${logs.length+1}`;
+  logs.push({note,...lastPrediction,time:new Date().toISOString()});
+  saveJson(LOG_KEY,logs);renderLogs();
+  $('#sampleNote').value='';$('#saveLogBtn').disabled=true;
+};
+$('#clearLogBtn').onclick=()=>{logs=[];saveJson(LOG_KEY,logs);renderLogs()};
+$('#exportCsvBtn').onclick=()=>{
+  const header='序号,样品/光照备注,未校准pH,白平衡校准后pH,最小CIEDE2000色差\n';
+  const rows=logs.map((l,i)=>`${i+1},"${String(l.note).replace(/"/g,'""')}",${l.rawPh},${l.calPh},${l.de}`).join('\n');
+  const blob=new Blob(['\ufeff'+header+rows],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url;a.download='pH实验测量记录.csv';a.click();URL.revokeObjectURL(url);
+};
+
+// ---------- Profile Management & Standalone Software Export ----------
+function captureCurrentLayout(){
+  return {
+    preset:$('#cardPreset').value,
+    rows:+$('#cardRows').value||2,
+    cols:+$('#cardCols').value||7,
+    pads:+$('#cardPads').value||1,
+    order:$('#cardOrder').value||'col',
+    start:+$('#cardStart').value,
+    step:+$('#cardStep').value||1,
+    rowGap:+$('#cardRowGap').value,
+    radiusScale:+$('#cardRadiusScale').value,
+    labels:$('#cardLabels').value||'',
+    smartSnap:$('#cardSmartSnap').checked
+  };
+}
+function applyLayoutToUI(l){
+  const cfg=Object.assign(defaultLayout(),l||{});
+  $('#cardPreset').value=cfg.preset;
+  $('#cardRows').value=cfg.rows;
+  $('#cardCols').value=cfg.cols;
+  $('#cardPads').value=cfg.pads;
+  $('#cardOrder').value=cfg.order;
+  $('#cardStart').value=cfg.start;
+  $('#cardStep').value=cfg.step;
+  $('#cardRowGap').value=cfg.rowGap;
+  $('#rowGapVal').textContent=cfg.rowGap;
+  $('#cardRadiusScale').value=cfg.radiusScale;
+  $('#radVal').textContent=cfg.radiusScale;
+  $('#cardLabels').value=cfg.labels||'';
+  $('#cardSmartSnap').checked=cfg.smartSnap!==false;
+}
+function persistProfiles(){
+  const cur=getActiveProfile();
+  if(cur){cur.records=records;cur.layout=captureCurrentLayout();}
+  profileState.activeId=activeProfileId;
+  saveJson(PROFILES_KEY,profileState);
+  renderProfileSelect();
+}
+function renderProfileSelect(){
+  const sel=$('#profileSelect');if(!sel)return;
+  sel.innerHTML='';
+  profileState.profiles.forEach(p=>{
+    const opt=document.createElement('option');
+    opt.value=p.id;
+    const cnt=(p.records||[]).filter(r=>r.source==='card').length;
+    opt.textContent=`${p.name}（${cnt}档）`;
+    if(p.id===activeProfileId)opt.selected=true;
+    sel.append(opt);
+  });
+}
+function switchProfile(newId){
+  const cur=getActiveProfile();
+  if(cur){cur.records=records;cur.layout=captureCurrentLayout();}
+  activeProfileId=newId;
+  const target=getActiveProfile();
+  activeProfileId=target.id;
+  records=Array.isArray(target.records)?target.records:[];
+  applyLayoutToUI(target.layout);
+  persistProfiles();
+  syncUI();
+  const hasCard=records.some(r=>r.source==='card');
+  setCardLocked(hasCard);
+  if(cardCorners.length===4)redrawCard();
+  cardSetStatus(hasCard?`已切换到方案“${target.name}”（已锁定，点“✏️ 编辑比色卡”可修改）。`:`已切换到方案“${target.name}”，请导入或框选该批次的基准比色卡。`);
+}
+$('#profileSelect').onchange=e=>switchProfile(e.target.value);
+$('#saveNewProfileBtn').onclick=()=>{
+  const cur=getActiveProfile();
+  if(cur){cur.records=records;cur.layout=captureCurrentLayout();}
+  const rawName=$('#profileNameInput').value.trim();
+  const name=rawName||`试纸方案 ${profileState.profiles.length+1}`;
+  const id='prof-'+Date.now();
+  const clonedRecords=JSON.parse(JSON.stringify(records));
+  const clonedLayout=captureCurrentLayout();
+  profileState.profiles.push({id,name,layout:clonedLayout,records:clonedRecords});
+  activeProfileId=id;
+  $('#profileNameInput').value='';
+  persistProfiles();
+  cardSetStatus(`已另存为新方案“${name}”！你可以继续为这个批次标定或修正数据。`);
+};
+$('#renameProfileBtn').onclick=()=>{
+  const name=$('#profileNameInput').value.trim();
+  if(!name)return cardSetStatus('请先在左侧输入框填写新的方案名称。','warn');
+  const cur=getActiveProfile();
+  cur.name=name;
+  $('#profileNameInput').value='';
+  persistProfiles();
+  cardSetStatus(`当前方案已重命名为“${name}”。`);
+};
+$('#deleteProfileBtn').onclick=()=>{
+  if(profileState.profiles.length<=1)return cardSetStatus('至少需要保留 1 个试纸方案。','warn');
+  if(!deleteProfConfirm){
+    deleteProfConfirm=true;
+    $('#deleteProfileBtn').textContent='再点确认删除';
+    setTimeout(()=>{deleteProfConfirm=false;$('#deleteProfileBtn').textContent='删除方案'},3500);
+    return;
+  }
+  deleteProfConfirm=false;$('#deleteProfileBtn').textContent='删除方案';
+  const removed=getActiveProfile().name;
+  profileState.profiles=profileState.profiles.filter(p=>p.id!==activeProfileId);
+  activeProfileId=profileState.profiles[0].id;
+  const target=getActiveProfile();
+  records=Array.isArray(target.records)?target.records:[];
+  applyLayoutToUI(target.layout);
+  persistProfiles();
+  syncUI();
+  setCardLocked(records.some(r=>r.source==='card'));
+  cardSetStatus(`已删除“${removed}”，当前方案：${target.name}。`);
+};
+$('#exportStandaloneBtn').onclick=()=>{
+  persistProfiles();
+  const payload=JSON.stringify({activeId:activeProfileId,profiles:profileState.profiles}).replace(/</g,'\u003c');
+  const outHtml=PRISTINE_HTML.replace(
+    /<script id="embedded-profiles" type="application\/json">[\s\S]*?<\/script>/,
+    `<script id="embedded-profiles" type="application/json">${payload}</scr`+`ipt>`
+  );
+  const blob=new Blob([outHtml],{type:'text/html;charset=utf-8;'});
+  const url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url;a.download='AI-pH试纸读数器-实验室定制版.html';a.click();URL.revokeObjectURL(url);
+  cardSetStatus('📦 已打包下载“AI-pH试纸读数器-实验室定制版.html”！以后在任何电脑打开该文件，所有试纸方案与校准数据都会直接保留。');
+};
+
+// ---------- Sync UI & Persistence ----------
+function saveAllRecords(){persistProfiles();syncUI()}
+function syncUI(){
+  const cardRecs=records.filter(r=>r.source==='card');
+  const bufRecs=records.filter(r=>r.source==='buffer');
+  $('#heroCardCount').textContent=cardRecs.length;
+  $('#heroBufferCount').textContent=bufRecs.length;
+
+  $('#navStep1').classList.toggle('done',cardRecs.length>=3);
+  $('#badgeStep1').textContent=cardRecs.length>=3?`已建 ${cardRecs.length} 档`:'待导入';
+  $('#navStep2').classList.toggle('done',bufRecs.length>0);
+  $('#badgeStep2').textContent=bufRecs.length>0?`已修正 ${bufRecs.length} 条`:'可跳过';
+  $('#badgeStep3').textContent=lastPrediction?`pH ${lastPrediction.calPh.toFixed(1)}`:'待测量';
+
+  const strip=$('#paletteStrip');
+  if(cardRecs.length){
+    strip.hidden=false;
+    strip.innerHTML=cardRecs.map(r=>{
+      const dots=(r.colors||[]).map(c=>`<span class="palette-dot" style="background:${colorCss(c)}"></span>`).join('');
+      return `<div class="palette-chip"><div class="palette-dots">${dots}</div><span>${Number(r.ph).toFixed(1)}</span></div>`;
+    }).join('');
+  }else{strip.hidden=true}
+
+  const box=$('#records');
+  if(!records.length){
+    box.innerHTML='<div class="status">暂无校准数据，请先完成第一步。</div>';
+  }else{
+    box.innerHTML='';
+    records.forEach(r=>{
+      const el=document.createElement('div');el.className='record';
+      const mini=(r.colors||[]).map(c=>`<i class="dot" style="background:${colorCss(c)}"></i>`).join('');
+      const origin=r.source==='card'?'标准比色卡':'缓冲液实测';
+      el.innerHTML=`<div><b>pH ${Number(r.ph).toFixed(2)}</b><small>${origin} · ${r.pads} 色块</small></div><div class="mini">${mini}</div><button class="btn danger small">删除</button>`;
+      el.querySelector('button').onclick=()=>{records=records.filter(x=>x.id!==r.id);saveAllRecords()};
+      box.append(el);
+    });
+  }
+
+  const compat=compatibleData(), m=computeModelMetrics(compat);
+  if(m){
+    $('#modelStatus').textContent=`模型就绪：共 ${compat.length} 条兼容校准，留一法平均误差 ${m.mae.toFixed(2)} pH。`;
+    $('#modelStatus').className='status';
+    $('#mae').textContent=m.mae.toFixed(2)+' pH';
+    $('#range').textContent=`${m.min.toFixed(1)}–${m.max.toFixed(1)}`;
+  }else{
+    $('#modelStatus').textContent='至少需要 3 条色块数量一致的校准记录。';
+    $('#modelStatus').className='status warn';
+  }
+  renderSwatches();
+}
+
+// ---------- JSON Import / Export Modal ----------
+$('#dataButton').onclick=()=>{$('#dataText').value=JSON.stringify({version:2,records},null,2);$('#modal').classList.add('open')};
+$('#closeModal').onclick=()=>$('#modal').classList.remove('open');
+$('#modal').onclick=e=>{if(e.target===$('#modal'))$('#modal').classList.remove('open')};
+$('#copyData').onclick=async()=>{
+  const text=JSON.stringify({version:2,records},null,2);
+  $('#dataText').value=text;
+  try{await navigator.clipboard.writeText(text);$('#dataStatus').textContent='已复制到剪贴板。'}
+  catch{
+    $('#dataText').select();
+    try{document.execCommand('copy');$('#dataStatus').textContent='已复制到剪贴板。'}
+    catch{$('#dataStatus').textContent='请手动全选文本框内容复制。'}
+  }
+};
+$('#importData').onclick=()=>{
+  try{
+    const d=JSON.parse($('#dataText').value), x=Array.isArray(d)?d:d.records;
+    if(!Array.isArray(x)||!x.every(r=>Number.isFinite(r.ph)&&[1,2,3,4].includes(r.pads)&&Array.isArray(r.feature)))throw Error();
+    records=x;saveAllRecords();$('#dataStatus').textContent='导入成功！';$('#dataStatus').className='status';
+  }catch{$('#dataStatus').textContent='无法导入，请检查 JSON 格式。';$('#dataStatus').className='status bad'}
+};
+
+$$('.step').forEach(b=>b.onclick=()=>{
+  $('#'+b.dataset.jump).scrollIntoView({behavior:'smooth',block:'start'});
+  $$('.step').forEach(x=>x.classList.toggle('active',x===b));
+});
+
+applyLayoutToUI(getActiveProfile().layout);
+renderProfileSelect();
+syncUI();
+renderLogs();
+if(records.some(r=>r.source==='card')){
+  setCardLocked(true);
+  cardSetStatus('已读取本机保存的基准比色卡（已锁定防误触；刷新后模型数据仍在，仅图片预览需按需重新载入）。如需重新标定，请点击“✏️ 编辑比色卡”。');
+}
+</script>
+<script>
+if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
